@@ -381,3 +381,44 @@ public class Main {
     private JPanel buildBilling() {
         JPanel p = new JPanel(); p.setOpaque(false); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.add(heading("Billing & revenue", "Create patient bills and track daily revenue."));
+JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        bar.setOpaque(false); bar.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        JButton add = btn("＋ New Bill", PURPLE, BG);
+        add.addActionListener(e -> {
+            String pt = JOptionPane.showInputDialog(frame, "Patient Name:");
+            String dept = JOptionPane.showInputDialog(frame, "Department:", "General Medicine");
+            String amt = JOptionPane.showInputDialog(frame, "Amount (₹):");
+            if (pt == null || dept == null || amt == null) return;
+            try {
+                bills.add(new Bill("B" + (billSeq++), pt.trim(), dept.trim(), Double.parseDouble(amt.trim())));
+                refreshAll();
+            } catch (NumberFormatException ex) { JOptionPane.showMessageDialog(frame, "Invalid amount."); }
+        });
+        bar.add(add); p.add(bar); p.add(Box.createVerticalStrut(10));
+        biModel = new DefaultTableModel(new String[]{"Bill ID", "Patient", "Department", "Amount (₹)", "Date"}, 0);
+        p.add(scroll(darkTable(biModel)));
+        return p;
+    }
+
+    private JPanel buildDoctors() {
+        JPanel p = new JPanel(); p.setOpaque(false); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.add(heading("Doctor roster", "View and toggle clinical team availability."));
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        bar.setOpaque(false); bar.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        JButton toggle = btn("⇄ Toggle Availability", BLUE, Color.WHITE);
+        toggle.addActionListener(e -> {
+            int r = drTable.getSelectedRow();
+            if (r < 0) { JOptionPane.showMessageDialog(frame, "Select a doctor row first."); return; }
+            Doctor d = doctors.get(r);
+            d.state = d.state.equals("Available") ? "Busy" : "Available";
+            refreshAll();
+        });
+        bar.add(toggle); p.add(bar); p.add(Box.createVerticalStrut(10));
+        drModel = new DefaultTableModel(new String[]{"Doctor Name", "Department", "Status"}, 0);
+        drTable = darkTable(drModel);
+        p.add(scroll(drTable));
+        return p;
+    }
+}
