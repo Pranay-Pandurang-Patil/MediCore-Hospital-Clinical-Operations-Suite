@@ -9,10 +9,6 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
-/**
- * MediCore — Hospital & Clinical Operations Suite
- * Java Swing desktop application. Demonstration data is stored in memory.
- */
 public class Main {
     private static final Color BG = new Color(11, 19, 32);
     private static final Color SIDEBAR = new Color(15, 27, 43);
@@ -33,32 +29,24 @@ public class Main {
     private final List<Patient> patients = new CopyOnWriteArrayList<>();
     private final Map<String, Medicine> inventory = new LinkedHashMap<>();
     private final List<Bill> bills = new ArrayList<>();
-    private final List<Doctor> doctors = new ArrayList<>();
+    private final List<Doctor> doctors = new CopyOnWriteArrayList<>();
     private final PriorityQueue<Patient> triage = new PriorityQueue<>(
         Comparator.comparingInt((Patient p) -> p.severity).thenComparingLong(p -> p.arrival)
     );
     private final Map<String, JButton> navButtons = new LinkedHashMap<>();
-    private int patientSequence = 105;
-    private int billSequence = 3004;
-    private int treatedCount = 0;
-    private JLabel clockLabel;
-    private JLabel statusLabel;
-    private JLabel topTitleLabel;
-    private javax.swing.Timer clockTimer;
-    private javax.swing.Timer pulseTimer;
-    private float pulse = 0f;
+    private int patientSeq = 105, billSeq = 3004, treatedCount = 2;
+
+    private JLabel clockLbl, titleLbl;
+    private JLabel dPatients, dTriage, dDoctors, dRevenue, eWaiting, eTreated, eTotal;
+    private DefaultTableModel emModel, phModel, biModel, drModel;
+    private JTable phTable, drTable;
 
     static class Patient {
-        String id, name, department, status;
+        String id, name, department, status = "Waiting", doctor = "—";
         int severity;
-        long arrival;
+        long arrival = System.nanoTime();
         Patient(String id, String name, String department, int severity) {
-            this.id = id;
-            this.name = name;
-            this.department = department;
-            this.severity = severity;
-            this.arrival = System.nanoTime();
-            this.status = "Waiting";
+            this.id = id; this.name = name; this.department = department; this.severity = severity;
         }
         String priority() { return severity == 1 ? "CRITICAL" : severity == 2 ? "URGENT" : "ROUTINE"; }
     }
@@ -68,12 +56,14 @@ public class Main {
         int stock, expiryDays;
         double price;
         Medicine(String id, String name, String category, int stock, double price, int expiryDays) {
-            this.id = id;
-            this.name = name;
-            this.category = category;
-            this.stock = stock;
-            this.price = price;
-            this.expiryDays = expiryDays;
+            this.id = id; this.name = name; this.category = category;
+            this.stock = stock; this.price = price; this.expiryDays = expiryDays;
+        }
+        String alert() {
+            if (stock < 10 && expiryDays < 30) return "LOW & EXPIRING";
+            if (stock < 10) return "LOW STOCK";
+            if (expiryDays < 30) return "EXPIRING SOON";
+            return "OK";
         }
     }
 
@@ -82,92 +72,25 @@ public class Main {
         double amount;
         LocalDate date = LocalDate.now();
         Bill(String id, String patient, String department, double amount) {
-            this.id = id;
-            this.patient = patient;
-            this.department = department;
-            this.amount = amount;
+            this.id = id; this.patient = patient; this.department = department; this.amount = amount;
         }
     }
 
     static class Doctor {
         String name, department, state = "Available";
-        Doctor(String name, String department) {
-            this.name = name;
-            this.department = department;
-        }
+        Doctor(String name, String department) { this.name = name; this.department = department; }
     }
 
     public static void main(String[] args) {
-        try {
-            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
-        } catch (Exception ignored) {}
+        try { UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName()); } catch (Exception ignored) {}
         SwingUtilities.invokeLater(Main::new);
     }
 
     Main() {
         seed();
-        buildShell();
-        showPage("Dashboard");
-        startTimers();
-    }
-
-    private void seed() {
-        doctors.add(new Doctor("Dr. Sharma", "Emergency"));
-        doctors.add(new Doctor("Dr. Rao", "Cardiology"));
-        doctors.add(new Doctor("Dr. Mehta", "General Medicine"));
-        addPatientSeed("P101", "Aarav Kulkarni", "Cardiology", 2, "Treated");
-        addPatientSeed("P102", "Meera Joshi", "Emergency", 1, "Treated");
-        addPatientSeed("P103", "Rohan Desai", "Orthopedics", 3, "Waiting");
-        addPatientSeed("P104", "Isha Patil", "General Medicine", 2, "Waiting");
-        inventory.put("MED101", new Medicine("MED101", "Adrenaline Injection", "Emergency", 5, 180, 45));
-        inventory.put("MED102", new Medicine("MED102", "Paracetamol 500mg", "Analgesic", 50, 15, 180));
-        inventory.put("MED103", new Medicine("MED103", "Insulin Glargine", "Diabetes", 18, 650, 12));
-        inventory.put("MED104", new Medicine("MED104", "Atropine Sulfate", "Emergency", 4, 120, 15));
-        inventory.put("MED105", new Medicine("MED105", "Amoxicillin 250mg", "Antibiotic", 35, 45, 90));
-        bills.add(new Bill("B3001", "Aarav Kulkarni", "Cardiology", 4850));
-        bills.add(new Bill("B3002", "Meera Joshi", "Emergency", 7200));
-        bills.add(new Bill("B3003", "Rohan Desai", "Orthopedics", 3150));
-        triage.addAll(patients.stream().filter(p -> p.status.equals("Waiting")).collect(Collectors.toList()));
-        treatedCount = 2;
-    }
-
-    private void addPatientSeed(String id, String name, String dept, int sev, String state) {
-        Patient p = new Patient(id, name, dept, sev);
-        p.status = state;
-        patients.add(p);
-    }
-
-    private double revenue() {
-        return bills.stream().mapToDouble(b -> b.amount).sum();
-    }
-
-    private void showPage(String name) {
-        pages.show(content, name);
-        if (topTitleLabel != null) {
-            topTitleLabel.setText(name.equals("Dashboard") ? "Hospital overview" : name);
-        }
-        for (Map.Entry<String, JButton> entry : navButtons.entrySet()) {
-            boolean active = entry.getKey().equals(name);
-            entry.getValue().setForeground(active ? TEAL : MUTED);
-            entry.getValue().setBackground(active ? new Color(24, 54, 66) : SIDEBAR);
-        }
-    }
-
-    private void rebuildPages() {
-        content.removeAll();
-        content.add(buildDashboard(), "Dashboard");
-        content.add(buildEmergencyPage(), "Emergency");
-        content.add(buildPharmacyPage(), "Pharmacy");
-        content.add(buildBillingPage(), "Billing");
-        content.add(buildDoctorsPage(), "Doctors");
-        content.revalidate();
-        content.repaint();
-    }
-
-    private void buildShell() {
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setMinimumSize(new Dimension(1120, 720));
-        frame.setSize(1440, 900);
+        frame.setSize(1280, 800);
+        frame.setMinimumSize(new Dimension(1024, 660));
         frame.setLocationRelativeTo(null);
         frame.getContentPane().setBackground(BG);
         frame.setLayout(new BorderLayout());
@@ -178,311 +101,283 @@ public class Main {
         right.add(buildTopbar(), BorderLayout.NORTH);
         content.setOpaque(false);
         content.setBorder(new EmptyBorder(18, 22, 22, 22));
-        rebuildPages();
+        content.add(buildDashboard(), "Dashboard");
+        content.add(buildEmergency(), "Emergency");
+        content.add(buildPharmacy(), "Pharmacy");
+        content.add(buildBilling(), "Billing");
+        content.add(buildDoctors(), "Doctors");
         right.add(content, BorderLayout.CENTER);
         frame.add(right, BorderLayout.CENTER);
+
+        refreshAll();
+        showPage("Dashboard");
+        new javax.swing.Timer(1000, e -> clockLbl.setText(java.time.LocalTime.now().withNano(0) + "  |  " + LocalDate.now())).start();
         frame.setVisible(true);
     }
 
-    private JButton styleButton(JButton b, Color bg, Color fg) {
+    private void seed() {
+        doctors.add(new Doctor("Dr. Sharma", "Emergency"));
+        doctors.add(new Doctor("Dr. Rao", "Cardiology"));
+        doctors.add(new Doctor("Dr. Mehta", "General Medicine"));
+
+        Patient p1 = new Patient("P101", "Aarav Kulkarni", "Cardiology", 2); p1.status = "Treated"; p1.doctor = "Dr. Rao";
+        Patient p2 = new Patient("P102", "Meera Joshi", "Emergency", 1); p2.status = "Treated"; p2.doctor = "Dr. Sharma";
+        patients.addAll(Arrays.asList(p1, p2,
+            new Patient("P103", "Rohan Desai", "Orthopedics", 3),
+            new Patient("P104", "Isha Patil", "General Medicine", 2)));
+        triage.addAll(patients.stream().filter(p -> p.status.equals("Waiting")).collect(Collectors.toList()));
+
+        inventory.put("MED101", new Medicine("MED101", "Adrenaline Injection", "Emergency", 5, 180, 45));
+        inventory.put("MED102", new Medicine("MED102", "Paracetamol 500mg", "Analgesic", 50, 15, 180));
+        inventory.put("MED103", new Medicine("MED103", "Insulin Glargine", "Diabetes", 18, 650, 12));
+        inventory.put("MED104", new Medicine("MED104", "Atropine Sulfate", "Emergency", 4, 120, 15));
+        inventory.put("MED105", new Medicine("MED105", "Amoxicillin 250mg", "Antibiotic", 35, 45, 90));
+
+        bills.add(new Bill("B3001", "Aarav Kulkarni", "Cardiology", 4850));
+        bills.add(new Bill("B3002", "Meera Joshi", "Emergency", 7200));
+        bills.add(new Bill("B3003", "Rohan Desai", "Orthopedics", 3150));
+    }
+
+    private double revenue() { return bills.stream().mapToDouble(b -> b.amount).sum(); }
+
+    private void showPage(String name) {
+        pages.show(content, name);
+        titleLbl.setText(name.equals("Dashboard") ? "Hospital overview" : name);
+        navButtons.forEach((k, b) -> {
+            boolean active = k.equals(name);
+            b.setForeground(active ? TEAL : MUTED);
+            b.setBackground(active ? new Color(24, 54, 66) : SIDEBAR);
+        });
+    }
+
+    private void refreshAll() {
+        long availDocs = doctors.stream().filter(d -> d.state.equals("Available")).count();
+        dPatients.setText("" + patients.size());
+        dTriage.setText("" + triage.size());
+        dDoctors.setText("" + availDocs);
+        dRevenue.setText(String.format("₹%,.0f", revenue()));
+        eWaiting.setText("" + triage.size());
+        eTreated.setText("" + treatedCount);
+        eTotal.setText("" + patients.size());
+
+        emModel.setRowCount(0);
+        patients.stream()
+            .sorted(Comparator.comparingInt((Patient p) -> p.severity).thenComparingLong(p -> p.arrival))
+            .forEach(p -> emModel.addRow(new Object[]{p.id, p.name, p.department, p.priority(), p.status, p.doctor}));
+
+        phModel.setRowCount(0);
+        inventory.values().forEach(m -> phModel.addRow(new Object[]{
+            m.id, m.name, m.category, m.stock, String.format("%.2f", m.price), m.expiryDays, m.alert()
+        }));
+
+        biModel.setRowCount(0);
+        bills.forEach(b -> biModel.addRow(new Object[]{b.id, b.patient, b.department, String.format("%.2f", b.amount), b.date}));
+
+        drModel.setRowCount(0);
+        doctors.forEach(d -> drModel.addRow(new Object[]{d.name, d.department, d.state}));
+    }
+
+    private JButton btn(String text, Color bg, Color fg) {
+        JButton b = new JButton(text);
         b.setUI(new BasicButtonUI());
         b.setOpaque(true);
-        b.setContentAreaFilled(true);
         b.setBackground(bg);
         b.setForeground(fg);
+        b.setFont(new Font("SansSerif", Font.BOLD, 12));
         b.setFocusPainted(false);
+        b.setBorder(new EmptyBorder(9, 16, 9, 16));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return b;
     }
 
+    private JPanel metricCard(String label, JLabel val, String foot, Color accent) {
+        JPanel p = new JPanel();
+        p.setBackground(PANEL);
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBorder(new CompoundBorder(new LineBorder(BORDER_COL), new EmptyBorder(16, 18, 15, 18)));
+        JLabel l = new JLabel(label); l.setForeground(MUTED); l.setFont(new Font("SansSerif", Font.BOLD, 10));
+        val.setForeground(TEXT); val.setFont(new Font("SansSerif", Font.BOLD, 28));
+        JLabel f = new JLabel(foot); f.setForeground(accent); f.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        p.add(l); p.add(Box.createVerticalStrut(10)); p.add(val); p.add(Box.createVerticalStrut(8)); p.add(f);
+        return p;
+    }
+
+    private JTable darkTable(DefaultTableModel model) {
+        JTable t = new JTable(model);
+        t.setBackground(PANEL); t.setForeground(TEXT); t.setGridColor(BORDER_COL);
+        t.setRowHeight(32); t.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        t.setSelectionBackground(new Color(24, 54, 66)); t.setSelectionForeground(TEAL);
+        t.getTableHeader().setBackground(PANEL_ALT); t.getTableHeader().setForeground(MUTED);
+        t.getTableHeader().setFont(new Font("SansSerif", Font.BOLD, 11));
+        return t;
+    }
+
+    private JScrollPane scroll(JTable t) {
+        JScrollPane sp = new JScrollPane(t);
+        sp.getViewport().setBackground(PANEL);
+        sp.setBorder(new LineBorder(BORDER_COL));
+        sp.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return sp;
+    }
+
+    private JPanel heading(String title, String sub) {
+        JPanel p = new JPanel();
+        p.setOpaque(false); p.setAlignmentX(Component.LEFT_ALIGNMENT);
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBorder(new EmptyBorder(4, 2, 16, 0));
+        JLabel t = new JLabel(title); t.setFont(new Font("SansSerif", Font.BOLD, 24)); t.setForeground(TEXT);
+        JLabel s = new JLabel(sub); s.setFont(new Font("SansSerif", Font.PLAIN, 12)); s.setForeground(MUTED);
+        p.add(t); p.add(Box.createVerticalStrut(5)); p.add(s);
+        return p;
+    }
+
     private JPanel buildSidebar() {
         JPanel side = new JPanel();
-        side.setPreferredSize(new Dimension(238, 0));
+        side.setPreferredSize(new Dimension(225, 0));
         side.setBackground(SIDEBAR);
-        side.setBorder(new MatteBorder(0, 0, 0, 1, new Color(38, 57, 76)));
+        side.setBorder(new MatteBorder(0, 0, 0, 1, BORDER_COL));
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
 
-        JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 8));
-        brand.setOpaque(false);
+        JLabel brand = new JLabel("  ✚  MediCore");
+        brand.setForeground(TEAL); brand.setFont(new Font("SansSerif", Font.BOLD, 21));
+        brand.setBorder(new EmptyBorder(24, 14, 28, 10));
         brand.setAlignmentX(Component.LEFT_ALIGNMENT);
-        brand.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
-        brand.setBorder(new EmptyBorder(20, 14, 20, 8));
-
-        JLabel mark = new JLabel("✚");
-        mark.setFont(new Font("Dialog", Font.BOLD, 25));
-        mark.setForeground(TEAL);
-
-        JPanel brandText = new JPanel();
-        brandText.setOpaque(false);
-        brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
-        JLabel name = new JLabel("MediCore");
-        name.setForeground(TEXT);
-        name.setFont(new Font("SansSerif", Font.BOLD, 20));
-        JLabel sub = new JLabel("CLINICAL OPERATIONS");
-        sub.setForeground(MUTED);
-        sub.setFont(new Font("SansSerif", Font.BOLD, 9));
-        brandText.add(name);
-        brandText.add(Box.createVerticalStrut(3));
-        brandText.add(sub);
-        brand.add(mark);
-        brand.add(brandText);
         side.add(brand);
 
-        JLabel section = new JLabel("WORKSPACE");
-        section.setAlignmentX(Component.LEFT_ALIGNMENT);
-        section.setForeground(new Color(102, 126, 150));
-        section.setFont(new Font("SansSerif", Font.BOLD, 10));
-        section.setBorder(new EmptyBorder(8, 20, 10, 0));
-        side.add(section);
-
-        String[][] nav = {{"◫", "Dashboard"}, {"✚", "Emergency"}, {"▦", "Pharmacy"}, {"₹", "Billing"}, {"◉", "Doctors"}};
-        for (String[] item : nav) {
-            String key = item[1];
-            JButton b = styleButton(new JButton(item[0] + "   " + key), SIDEBAR, MUTED);
+        for (String name : new String[]{"Dashboard", "Emergency", "Pharmacy", "Billing", "Doctors"}) {
+            JButton b = btn("   " + name, SIDEBAR, MUTED);
             b.setHorizontalAlignment(SwingConstants.LEFT);
             b.setAlignmentX(Component.LEFT_ALIGNMENT);
-            b.setFont(new Font("SansSerif", Font.BOLD, 13));
-            b.setBorder(new EmptyBorder(13, 20, 13, 12));
+            b.setBorder(new EmptyBorder(13, 18, 13, 12));
             b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
-            b.addActionListener(e -> showPage(key));
-            navButtons.put(key, b);
-            side.add(b);
-            side.add(Box.createVerticalStrut(4));
+            b.addActionListener(e -> showPage(name));
+            navButtons.put(name, b);
+            side.add(b); side.add(Box.createVerticalStrut(4));
         }
-
-        side.add(Box.createVerticalGlue());
-
-        JPanel shift = new JPanel();
-        shift.setOpaque(false);
-        shift.setAlignmentX(Component.LEFT_ALIGNMENT);
-        shift.setLayout(new BoxLayout(shift, BoxLayout.Y_AXIS));
-        shift.setBorder(new EmptyBorder(12, 20, 22, 17));
-        JLabel shiftTitle = new JLabel("HOSPITAL STATUS");
-        shiftTitle.setForeground(new Color(102, 126, 150));
-        shiftTitle.setFont(new Font("SansSerif", Font.BOLD, 9));
-        JLabel live = new JLabel("●  All systems operational");
-        live.setForeground(TEAL);
-        live.setFont(new Font("SansSerif", Font.PLAIN, 11));
-        shift.add(shiftTitle);
-        shift.add(Box.createVerticalStrut(8));
-        shift.add(live);
-        side.add(shift);
         return side;
     }
 
     private JPanel buildTopbar() {
         JPanel top = new JPanel(new BorderLayout());
         top.setOpaque(false);
-        top.setBorder(new CompoundBorder(
-            new MatteBorder(0, 0, 1, 0, new Color(38, 57, 76)),
-            new EmptyBorder(16, 26, 14, 26)
-        ));
-        JPanel left = new JPanel();
-        left.setOpaque(false);
-        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
-        topTitleLabel = new JLabel("Hospital overview");
-        topTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 21));
-        topTitleLabel.setForeground(TEXT);
-        JLabel crumb = new JLabel("MediCore  /  Clinical workspace");
-        crumb.setFont(new Font("SansSerif", Font.PLAIN, 11));
-        crumb.setForeground(MUTED);
-        left.add(topTitleLabel);
-        left.add(Box.createVerticalStrut(4));
-        left.add(crumb);
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 14, 6));
-        right.setOpaque(false);
-        clockLabel = new JLabel();
-        clockLabel.setForeground(MUTED);
-        clockLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-        statusLabel = new JLabel("● LIVE");
-        statusLabel.setForeground(TEAL);
-        statusLabel.setFont(new Font("SansSerif", Font.BOLD, 11));
-        right.add(statusLabel);
-        right.add(clockLabel);
-        top.add(left, BorderLayout.WEST);
-        top.add(right, BorderLayout.EAST);
+        top.setBorder(new CompoundBorder(new MatteBorder(0, 0, 1, 0, BORDER_COL), new EmptyBorder(16, 24, 14, 24)));
+        titleLbl = new JLabel("Hospital overview");
+        titleLbl.setFont(new Font("SansSerif", Font.BOLD, 20)); titleLbl.setForeground(TEXT);
+        clockLbl = new JLabel(); clockLbl.setForeground(MUTED); clockLbl.setFont(new Font("SansSerif", Font.BOLD, 12));
+        top.add(titleLbl, BorderLayout.WEST); top.add(clockLbl, BorderLayout.EAST);
         return top;
     }
 
-    private void startTimers() {
-        clockTimer = new javax.swing.Timer(1000, e ->
-            clockLabel.setText(java.time.LocalTime.now().withNano(0).toString() + "  |  " + LocalDate.now())
-        );
-        clockTimer.start();
-        pulseTimer = new javax.swing.Timer(40, e -> {
-            pulse += 0.045f;
-            if (pulse > 1) pulse = 0;
-            statusLabel.repaint();
-        });
-        pulseTimer.start();
-    }
-
     private JPanel buildDashboard() {
-        JPanel page = basePage();
-        page.add(sectionHeading("Good day, Hospital Team", "Here's what is happening across your hospital today."));
-        AnimatedBanner banner = new AnimatedBanner();
-        banner.setAlignmentX(Component.LEFT_ALIGNMENT);
-        page.add(banner);
-        page.add(Box.createVerticalStrut(15));
-
-        JPanel metrics = new JPanel(new GridLayout(1, 4, 14, 14));
-        metrics.setOpaque(false);
-        metrics.setAlignmentX(Component.LEFT_ALIGNMENT);
-        metrics.setMaximumSize(new Dimension(Integer.MAX_VALUE, 130));
-        metrics.add(metric("REGISTERED PATIENTS", () -> "" + patients.size(), "↗  Patient records", BLUE));
-        metrics.add(metric("IN TRIAGE QUEUE", () -> "" + triage.size(), "●  Priority monitored", AMBER));
-        metrics.add(metric("AVAILABLE DOCTORS", () -> "" + doctors.stream().filter(d -> d.state.equals("Available")).count(), "◉  Clinical team", TEAL));
-        metrics.add(metric("TODAY'S REVENUE", () -> String.format("₹%,.0f", revenue()), "↗  Recorded billing", PURPLE));
-        page.add(metrics);
-        page.add(Box.createVerticalStrut(18));
-
-        JPanel row = new JPanel(new GridLayout(1, 2, 14, 14));
-        row.setOpaque(false);
-        row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 260));
-        row.add(buildActivityPanel());
-        row.add(buildQuickActions());
-        page.add(row);
-        page.add(Box.createVerticalStrut(16));
-
-        JPanel snap = buildSnapshotPanel();
-        snap.setAlignmentX(Component.LEFT_ALIGNMENT);
-        snap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
-        page.add(snap);
-        return page;
-    }
-
-    private JPanel basePage() {
-        JPanel p = new JPanel();
-        p.setOpaque(false);
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        JPanel p = new JPanel(); p.setOpaque(false); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.add(heading("Good day, Hospital Team", "Live overview of hospital triage, pharmacy, doctors and billing."));
+        JPanel grid = new JPanel(new GridLayout(1, 4, 14, 14));
+        grid.setOpaque(false); grid.setAlignmentX(Component.LEFT_ALIGNMENT);
+        grid.setMaximumSize(new Dimension(Integer.MAX_VALUE, 130));
+        dPatients = new JLabel(); dTriage = new JLabel(); dDoctors = new JLabel(); dRevenue = new JLabel();
+        grid.add(metricCard("REGISTERED PATIENTS", dPatients, "↗  Patient records", BLUE));
+        grid.add(metricCard("IN TRIAGE QUEUE", dTriage, "●  Priority queue", AMBER));
+        grid.add(metricCard("AVAILABLE DOCTORS", dDoctors, "◉  Clinical team", TEAL));
+        grid.add(metricCard("TODAY'S REVENUE", dRevenue, "↗  Recorded billing", PURPLE));
+        p.add(grid);
+        p.add(Box.createVerticalStrut(20));
+        JPanel quick = new JPanel(new GridLayout(1, 4, 12, 12));
+        quick.setOpaque(false); quick.setAlignmentX(Component.LEFT_ALIGNMENT);
+        quick.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
+        JButton q1 = btn("Emergency Triage →", PANEL_ALT, TEAL); q1.addActionListener(e -> showPage("Emergency"));
+        JButton q2 = btn("Pharmacy Stock →", PANEL_ALT, BLUE); q2.addActionListener(e -> showPage("Pharmacy"));
+        JButton q3 = btn("Billing & Revenue →", PANEL_ALT, PURPLE); q3.addActionListener(e -> showPage("Billing"));
+        JButton q4 = btn("Doctor Roster →", PANEL_ALT, AMBER); q4.addActionListener(e -> showPage("Doctors"));
+        quick.add(q1); quick.add(q2); quick.add(q3); quick.add(q4);
+        p.add(quick);
         return p;
     }
 
-    private JPanel sectionHeading(String title, String subtitle) {
-        JPanel p = new JPanel();
-        p.setOpaque(false);
-        p.setAlignmentX(Component.LEFT_ALIGNMENT);
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        p.setBorder(new EmptyBorder(4, 2, 16, 0));
-        JLabel t = new JLabel(title);
-        t.setFont(new Font("SansSerif", Font.BOLD, 24));
-        t.setForeground(TEXT);
-        JLabel s = new JLabel(subtitle);
-        s.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        s.setForeground(MUTED);
-        p.add(t);
-        p.add(Box.createVerticalStrut(5));
-        p.add(s);
-        return p;
-    }
+    private JPanel buildEmergency() {
+        JPanel p = new JPanel(); p.setOpaque(false); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.add(heading("Emergency triage", "Priority queue ordering with multithreaded doctor dispatch."));
+        JPanel top = new JPanel(new GridLayout(1, 3, 12, 12));
+        top.setOpaque(false); top.setAlignmentX(Component.LEFT_ALIGNMENT);
+        top.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
+        eWaiting = new JLabel(); eTreated = new JLabel(); eTotal = new JLabel();
+        top.add(metricCard("WAITING", eWaiting, "●  Queue", AMBER));
+        top.add(metricCard("TREATED", eTreated, "✓  Completed", TEAL));
+        top.add(metricCard("REGISTERED", eTotal, "↗  Total", BLUE));
+        p.add(top); p.add(Box.createVerticalStrut(12));
 
-    private JPanel metric(String label, java.util.function.Supplier<String> value, String foot, Color accent) {
-        JPanel p = card();
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        p.setBorder(new CompoundBorder(new LineBorder(new Color(42, 61, 80)), new EmptyBorder(16, 18, 15, 18)));
-        JLabel l = new JLabel(label);
-        l.setForeground(MUTED);
-        l.setFont(new Font("SansSerif", Font.BOLD, 10));
-        JLabel v = new JLabel(value.get());
-        v.setForeground(TEXT);
-        v.setFont(new Font("SansSerif", Font.BOLD, 28));
-        JLabel f = new JLabel(foot);
-        f.setForeground(accent);
-        f.setFont(new Font("SansSerif", Font.PLAIN, 11));
-        p.add(l);
-        p.add(Box.createVerticalStrut(10));
-        p.add(v);
-        p.add(Box.createVerticalStrut(8));
-        p.add(f);
-        return p;
-    }
-
-    private JPanel card() {
-        JPanel p = new JPanel();
-        p.setBackground(PANEL);
-        p.setBorder(new LineBorder(BORDER_COL));
-        return p;
-    }
-
-    private JPanel titledCard(String title, String subtitle) {
-        JPanel p = card();
-        p.setLayout(new BorderLayout(8, 12));
-        p.setBorder(new CompoundBorder(new LineBorder(BORDER_COL), new EmptyBorder(16, 18, 16, 18)));
-        JPanel h = new JPanel();
-        h.setOpaque(false);
-        h.setLayout(new BoxLayout(h, BoxLayout.Y_AXIS));
-        JLabel t = new JLabel(title);
-        t.setForeground(TEXT);
-        t.setFont(new Font("SansSerif", Font.BOLD, 14));
-        JLabel s = new JLabel(subtitle);
-        s.setForeground(MUTED);
-        s.setFont(new Font("SansSerif", Font.PLAIN, 11));
-        h.add(t);
-        h.add(Box.createVerticalStrut(4));
-        h.add(s);
-        p.add(h, BorderLayout.NORTH);
-        return p;
-    }
-
-    private JPanel buildActivityPanel() {
-        JPanel p = titledCard("Clinical activity", "Recent patient movement");
-        JPanel list = new JPanel();
-        list.setOpaque(false);
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-        String[] events = {
-            "Emergency triage queue synchronized",
-            "Pharmacy stock audit available",
-            "Patient billing records updated",
-            "Doctor coordination service active"
-        };
-        String[] times = {"Just now", "2 min ago", "12 min ago", "Today"};
-        for (int i = 0; i < events.length; i++) {
-            JPanel r = new JPanel(new BorderLayout());
-            r.setOpaque(false);
-            r.setBorder(new EmptyBorder(9, 0, 9, 0));
-            JLabel dot = new JLabel("●");
-            dot.setForeground(i == 0 ? TEAL : i == 1 ? AMBER : BLUE);
-            dot.setBorder(new EmptyBorder(0, 0, 0, 10));
-            JLabel text = new JLabel(events[i]);
-            text.setForeground(TEXT);
-            text.setFont(new Font("SansSerif", Font.PLAIN, 12));
-            JLabel time = new JLabel(times[i]);
-            time.setForeground(MUTED);
-            time.setFont(new Font("SansSerif", Font.PLAIN, 10));
-            r.add(dot, BorderLayout.WEST);
-            r.add(text, BorderLayout.CENTER);
-            r.add(time, BorderLayout.EAST);
-            list.add(r);
-            if (i < 3) {
-                JSeparator sep = new JSeparator();
-                sep.setForeground(new Color(43, 61, 80));
-                list.add(sep);
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        bar.setOpaque(false); bar.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        JButton add = btn("＋ Register Patient", TEAL, BG);
+        add.addActionListener(e -> {
+            String name = JOptionPane.showInputDialog(frame, "Patient Name:");
+            if (name == null || name.trim().isEmpty()) return;
+            String[] depts = {"Emergency", "Cardiology", "Orthopedics", "General Medicine"};
+            String dept = (String) JOptionPane.showInputDialog(frame, "Department:", "Register", 3, null, depts, depts[0]);
+            String[] sevs = {"1 - CRITICAL", "2 - URGENT", "3 - ROUTINE"};
+            String sev = (String) JOptionPane.showInputDialog(frame, "Severity:", "Register", 3, null, sevs, sevs[0]);
+            if (dept == null || sev == null) return;
+            Patient np = new Patient("P" + (patientSeq++), name.trim(), dept, Integer.parseInt(sev.substring(0, 1)));
+            patients.add(np); triage.add(np); refreshAll();
+        });
+        JButton treat = btn("✓ Treat Next Priority", BLUE, Color.WHITE);
+        treat.addActionListener(e -> {
+            Patient next = triage.poll();
+            if (next == null) { JOptionPane.showMessageDialog(frame, "No patients waiting."); return; }
+            Doctor doc = doctors.stream().filter(d -> d.state.equals("Available")).findFirst().orElse(null);
+            if (doc != null) {
+                doc.state = "Busy"; next.doctor = doc.name;
+                new Thread(() -> {
+                    try { Thread.sleep(5000); } catch (InterruptedException ignored) {}
+                    SwingUtilities.invokeLater(() -> { doc.state = "Available"; refreshAll(); });
+                }).start();
             }
-        }
-        p.add(list, BorderLayout.CENTER);
+            next.status = "Treated"; treatedCount++; refreshAll();
+        });
+        bar.add(add); bar.add(treat); p.add(bar); p.add(Box.createVerticalStrut(10));
+
+        emModel = new DefaultTableModel(new String[]{"ID", "Patient", "Department", "Priority", "Status", "Doctor"}, 0);
+        p.add(scroll(darkTable(emModel)));
         return p;
     }
 
-    private JPanel buildQuickActions() {
-        JPanel p = titledCard("Quick actions", "Common operational tasks");
-        JPanel grid = new JPanel(new GridLayout(2, 2, 10, 10));
-        grid.setOpaque(false);
-        grid.add(actionButton("＋  Register patient", "Emergency", TEAL));
-        grid.add(actionButton("▦  Manage pharmacy", "Pharmacy", BLUE));
-        grid.add(actionButton("₹  Create a bill", "Billing", PURPLE));
-        grid.add(actionButton("◉  Doctor roster", "Doctors", AMBER));
-        p.add(grid, BorderLayout.CENTER);
+    private JPanel buildPharmacy() {
+        JPanel p = new JPanel(); p.setOpaque(false); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.add(heading("Pharmacy inventory", "Monitor stock, expiry alerts, restock and dispense medicines."));
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        bar.setOpaque(false); bar.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        JButton restock = btn("＋ Restock", TEAL, BG); restock.addActionListener(e -> adjustStock(true));
+        JButton dispense = btn("− Dispense", AMBER, BG); dispense.addActionListener(e -> adjustStock(false));
+        bar.add(restock); bar.add(dispense); p.add(bar); p.add(Box.createVerticalStrut(10));
+
+        phModel = new DefaultTableModel(new String[]{"ID", "Medicine", "Category", "Stock", "Price (₹)", "Expiry (Days)", "Alert"}, 0);
+        phTable = darkTable(phModel);
+        phTable.getColumnModel().getColumn(6).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
+                Component comp = super.getTableCellRendererComponent(t, v, s, f, r, c);
+                String a = String.valueOf(v);
+                if (!s) { setBackground(PANEL); setForeground(a.equals("LOW & EXPIRING") ? RED : a.equals("OK") ? TEAL : AMBER); }
+                return comp;
+            }
+        });
+        p.add(scroll(phTable));
         return p;
     }
 
-    private JButton actionButton(String text, String page, Color c) {
-        JButton b = styleButton(
-            new JButton("<html><div style='text-align:left;padding:4px 6px'>" + text +
-                "<br><span style='font-size:10px;color:#91A7BA'>Open module →</span></div></html>"),
-            PANEL_ALT, c
-        );
-        b.setHorizontalAlignment(SwingConstants.LEFT);
-        b.setFont(new Font("SansSerif", Font.BOLD, 12));
-        b.setBorder(new LineBorder
+    private void adjustStock(boolean add) {
+        int r = phTable.getSelectedRow();
+        if (r < 0) { JOptionPane.showMessageDialog(frame, "Select a medicine row first."); return; }
+        Medicine m = inventory.get(String.valueOf(phModel.getValueAt(r, 0)));
+        String s = JOptionPane.showInputDialog(frame, (add ? "Restock" : "Dispense") + " quantity for " + m.name + ":");
+        if (s == null) return;
+        try {
+            int q = Integer.parseInt(s.trim());
+            if (q <= 0 || (!add && q > m.stock)) { JOptionPane.showMessageDialog(frame, "Invalid quantity."); return; }
+            m.stock += add ? q : -q; refreshAll();
+        } catch (NumberFormatException ex) { JOptionPane.showMessageDialog(frame, "Enter a whole number."); }
+    }
+
+    private JPanel buildBilling() {
+        JPanel p = new JPanel(); p.setOpaque(false); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.add(heading("Billing & revenue", "Create patient bills and track daily revenue."));
